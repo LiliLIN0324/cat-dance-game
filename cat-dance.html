@@ -511,17 +511,32 @@ function update(dt) {
   
   // 动态spawn音符，跟随音乐时间
   const fallTime = (CONFIG.hitLineY - CONFIG.fallStartY) / CONFIG.noteSpeed;
+  // 检查是否有正在按住的长条
+  let activeHold = false;
+  for (const k in heldLanes) { activeHold = true; break; }
+  // 也检查是否有即将到达的长条（还没按但快到了）
+  let upcomingHold = false;
+  for (const note of notes) {
+    if (note.isHold && !note.hit && !note.missed && !note.holding && note.time > songTime && note.time - songTime < 2.0) {
+      upcomingHold = true; break;
+    }
+  }
+  
   while (songTime + fallTime >= nextNoteTime && nextNoteTime < CONFIG.songDuration) {
     const lane = Math.floor(Math.random()*4);
-    const isHold = Math.random() < HOLD_CHANCE;
-    const holdDur = isHold ? 0.5 + Math.random() * 1.0 : 0; // 长条0.5-1.5秒
+    // 同一时间最多一个长条：有正在按住或即将到达的长条时，强制普通音符
+    const isHold = !activeHold && !upcomingHold && Math.random() < HOLD_CHANCE;
+    const holdDur = isHold ? 0.5 + Math.random() * 0.8 : 0; // 长条0.5-1.3秒
     notes.push({
       lane, time: nextNoteTime,
       spawnTime: nextNoteTime - fallTime,
       hit:false, missed:false, holding:false, holdEnd: nextNoteTime + holdDur,
       isHold, holdDuration: holdDur, y:CONFIG.fallStartY,
     });
-    nextNoteTime += NOTE_INTERVAL;
+    // 长条之后留更长间隔，避免连续长条
+    nextNoteTime += isHold ? NOTE_INTERVAL * 2 : NOTE_INTERVAL;
+    // 更新upcomingHold状态
+    if (isHold) upcomingHold = true;
   }
   
   for (const note of notes) {

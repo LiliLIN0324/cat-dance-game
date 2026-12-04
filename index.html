@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>咪来舞一下 · 猫咪节奏游戏</title>
+<meta name="description" content="咪来舞一下：一只橘猫在木地板上跳舞的网页节奏游戏，附视频复刻工作流工具。">
+<style>
+  :root {
+    --accent: #ff9f43;
+    --accent-deep: #ee5a24;
+    --bg: #0b0908;
+    --panel: #151110;
+    --panel-hi: #1d1817;
+    --line: rgba(255, 159, 67, 0.16);
+    --line-hi: rgba(255, 159, 67, 0.38);
+    --text: #f4ece5;
+    --muted: #9c908a;
+    --radius: 20px;
+    --zwork-preview-accent: #ff9f43;
+    --zwork-preview-mode: dark;
+    --zwork-preview-font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+    --zwork-preview-density: 1;
+    --zwork-preview-type-scale: 1;
+    --zwork-preview-motion: 1;
+    color-scheme: dark;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(1100px 620px at 78% -12%, rgba(238, 90, 36, 0.26), transparent 62%),
+      radial-gradient(760px 460px at 6% 4%, rgba(255, 159, 67, 0.12), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--zwork-preview-font-family);
+    line-height: 1.6;
+    display: flex;
+    flex-direction: column;
+    padding: clamp(28px, 5vw, 64px) clamp(18px, 4vw, 48px) 32px;
+  }
+  .wrap { width: 100%; max-width: 1080px; margin: 0 auto; flex: 1 0 auto; }
+
+  .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: clamp(22px, 4vw, 40px); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 14px 6px 11px;
+    border: 1px solid var(--line); border-radius: 999px;
+    font-size: 12.5px; letter-spacing: .12em; color: var(--accent);
+    background: rgba(255, 159, 67, 0.06);
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); flex: none; }
+  .top .meta { font-size: 12.5px; color: var(--muted); letter-spacing: .06em; }
+
+  h1 {
+    font-size: clamp(40px, 8vw, 76px);
+    line-height: 1.04;
+    letter-spacing: .06em;
+    font-weight: 800;
+    margin-bottom: 14px;
+    background: linear-gradient(96deg, #ffd9a8 0%, var(--accent) 42%, var(--accent-deep) 100%);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: var(--accent);
+  }
+  .lede { max-width: 46em; color: #cfc2ba; font-size: clamp(14.5px, 1.6vw, 17px); }
+  .lede b { color: var(--text); font-weight: 600; }
+
+  .cards { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; margin-top: clamp(26px, 4vw, 44px); align-items: stretch; }
+  .card {
+    position: relative; display: flex; flex-direction: column; overflow: hidden;
+    background: linear-gradient(180deg, var(--panel-hi), var(--panel));
+    border: 1px solid var(--line); border-radius: var(--radius);
+    transition: border-color .25s ease, transform .25s ease, box-shadow .25s ease;
+  }
+  .card:hover { border-color: var(--line-hi); transform: translateY(-3px); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45); }
+
+  .thumb { position: relative; aspect-ratio: 16 / 10; overflow: hidden; background: #100c0a; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(11, 9, 8, 0) 42%, rgba(11, 9, 8, 0.72) 100%);
+  }
+  .play {
+    position: absolute; left: 20px; bottom: 16px; z-index: 2;
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 12.5px; letter-spacing: .1em; color: #2a1206;
+    background: var(--accent); padding: 7px 14px; border-radius: 999px; font-weight: 700;
+  }
+  .play svg { width: 11px; height: 11px; }
+
+  .body { padding: 20px 22px 24px; display: flex; flex-direction: column; flex: 1; }
+  .kicker { font-size: 12px; letter-spacing: .16em; color: var(--muted); text-transform: uppercase; }
+  h2 { font-size: clamp(19px, 2.4vw, 23px); margin: 6px 0 8px; letter-spacing: .02em; font-weight: 700; }
+  .body p { font-size: 14px; color: #b6a9a2; }
+  .body p + p { margin-top: 8px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 7px; margin: 14px 0 0; }
+  .tag { font-size: 11.5px; color: #d8c6ba; border: 1px solid rgba(255, 255, 255, 0.09); background: rgba(255, 255, 255, 0.035); border-radius: 7px; padding: 3px 9px; }
+
+  .graph { position: relative; aspect-ratio: 16 / 10; background: radial-gradient(420px 240px at 70% 10%, rgba(255, 159, 67, 0.14), transparent 70%), #100c0a; }
+  .graph svg { width: 100%; height: 100%; display: block; }
+
+  .cta-row { margin-top: auto; padding-top: 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+    padding: 12px 24px; border-radius: 11px; text-decoration: none;
+    font-size: 14.5px; font-weight: 700; letter-spacing: .04em;
+    color: #2a1206; background: linear-gradient(135deg, #ffb565, var(--accent-deep));
+    box-shadow: 0 6px 20px rgba(238, 90, 36, 0.32);
+    transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+  }
+  .btn:hover { transform: translateY(-1px); filter: brightness(1.06); box-shadow: 0 10px 26px rgba(238, 90, 36, 0.45); }
+  .btn.ghost {
+    color: #e9d8cb; background: transparent; border: 1px solid var(--line-hi); box-shadow: none; font-weight: 600;
+  }
+  .btn.ghost:hover { background: rgba(255, 159, 67, 0.08); }
+  .btn svg { width: 15px; height: 15px; }
+
+  .notes { margin-top: clamp(26px, 4vw, 40px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .note { border-top: 1px solid rgba(255, 255, 255, 0.07); padding-top: 12px; }
+  .note .k { font-size: 11.5px; letter-spacing: .14em; color: var(--accent); margin-bottom: 4px; }
+  .note .v { font-size: 13px; color: #a1948e; }
+  kbd {
+    display: inline-block; min-width: 21px; text-align: center;
+    padding: 1px 6px; margin: 0 1px; font-size: 12px; font-family: inherit;
+    color: var(--accent); background: #221a16; border: 1px solid #3a2b23; border-radius: 5px;
+  }
+  footer { max-width: 1080px; margin: 34px auto 0; width: 100%; font-size: 12px; color: #6f645f; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  footer a { color: #8d7f79; text-decoration: none; }
+  footer a:hover { color: var(--accent); }
+
+  @media (max-width: 860px) {
+    .cards { grid-template-columns: 1fr; }
+    .notes { grid-template-columns: 1fr; gap: 10px; }
+    footer { flex-direction: column; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <span class="badge"><span class="dot"></span>网页小游戏</span>
+      <span class="meta">128 BPM · 四键节奏 · 单页运行</span>
+    </div>
+
+    <h1>咪来舞一下</h1>
+    <p class="lede">一只橘猫在木地板上踩着节拍。四轨音符从上方落下，卡准猫咪踏地的那一瞬按下方向键 —— <b>越准，分越高</b>。整支舞曲 131 秒，含 Perfect / Great / Good / Miss 四档判定与连击加成。</p>
+
+    <div class="cards">
+      <a class="card" href="cat-dance.html" style="text-decoration:none;color:inherit">
+        <div class="thumb">
+          <img src="cat-preview.webp" alt="咪来舞一下：木地板上的橘猫" width="960" height="627">
+          <span class="play">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1.2 10 6l-7.5 4.8z" fill="currentColor"/></svg>
+            开始跳舞
+          </span>
+        </div>
+        <div class="body">
+          <div class="kicker">Rhythm Game</div>
+          <h2>猫咪节奏游戏</h2>
+          <p>用 ← ↓ ↑ → 跟随节奏，猫咪会朝你按的方向踏步。空格键开始，结束后给出评级、最高连击与准确率。</p>
+          <div class="tags"><span class="tag">方向键操作</span><span class="tag">实时判定</span><span class="tag">结算评级</span></div>
+          <div class="cta-row">
+            <span class="btn">进入游戏
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </div>
+        </div>
+      </a>
+
+      <a class="card" href="video-workflow.html" style="text-decoration:none;color:inherit">
+        <div class="graph">
+          <svg viewBox="0 0 400 250" role="img" aria-label="节点式工作流示意图">
+            <defs>
+              <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#ffb565"/><stop offset="1" stop-color="#ee5a24"/>
+              </linearGradient>
+            </defs>
+            <g fill="none" stroke="rgba(255,159,67,0.45)" stroke-width="1.4">
+              <path d="M118 78 C 150 78, 150 128, 182 128"/>
+              <path d="M118 178 C 150 178, 150 128, 182 128"/>
+              <path d="M282 128 C 312 128, 312 92, 340 92"/>
+              <path d="M282 128 C 312 128, 312 172, 340 172"/>
+            </g>
+            <g stroke="rgba(255,159,67,0.55)" stroke-width="1.2">
+              <rect x="18" y="60" width="100" height="36" rx="9" fill="#1b1512"/>
+              <rect x="18" y="160" width="100" height="36" rx="9" fill="#1b1512"/>
+              <rect x="182" y="110" width="100" height="36" rx="9" fill="#231a15" stroke="url(#lg)"/>
+              <rect x="340" y="74" width="52" height="36" rx="9" fill="#1b1512"/>
+              <rect x="340" y="154" width="52" height="36" rx="9" fill="#1b1512"/>
+            </g>
+            <g fill="#c9b6a8" font-size="9.5" font-family="'Segoe UI','Microsoft YaHei',sans-serif">
+              <text x="34" y="83">视频输入</text>
+              <text x="34" y="183">音频抽取</text>
+              <text x="196" y="133" fill="#ffc98a">精灵图切分</text>
+              <text x="350" y="97" fill="#9a8b84">PNG</text>
+              <text x="350" y="177" fill="#9a8b84">WEBM</text>
+            </g>
+            <circle cx="196" cy="128" r="3.4" fill="#ff9f43"/>
+            <circle cx="118" cy="78" r="2.6" fill="#ff9f43"/>
+            <circle cx="118" cy="178" r="2.6" fill="#ff9f43"/>
+          </svg>
+        </div>
+        <div class="body">
+          <div class="kicker">Workflow Tool</div>
+          <h2>视频复刻工作流</h2>
+          <p>节点式编辑器：把一段参考视频接成流程 —— 抽帧、抠像、拼精灵表、导出音频，产出可直接运行的节奏游戏素材包。</p>
+          <div class="tags"><span class="tag">节点连线</span><span class="tag">导出精灵图</span><span class="tag">导出音频</span></div>
+          <div class="cta-row">
+            <span class="btn ghost">打开工作流
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </div>
+        </div>
+      </a>
+    </div>
+
+    <div class="notes">
+      <div class="note">
+        <div class="k">操作</div>
+        <div class="v"><kbd>←</kbd><kbd>↓</kbd><kbd>↑</kbd><kbd>→</kbd> 踏步 · <kbd>Space</kbd> 开始 / 重开</div>
+      </div>
+      <div class="note">
+        <div class="k">设备</div>
+        <div class="v">需要键盘，请在电脑浏览器上游玩；手机端暂无触控键位。</div>
+      </div>
+      <div class="note">
+        <div class="k">加载</div>
+        <div class="v">精灵表约 28 MB，首次进入请等图片加载完再按空格。</div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>咪来舞一下 · 猫咪节奏游戏</span>
+    <a href="https://github.com/LiliLIN0324/cat-dance-game" target="_blank" rel="noopener">GitHub 仓库</a>
+  </footer>
+</body>
+</html>

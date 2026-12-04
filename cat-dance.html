@@ -144,6 +144,11 @@ let songTime = 0, comboPulse = 0, screenShake = 0, missFlash = 0;
 let nextNoteTime = 0;
 let heldLanes = {};
 let fullCombo = false;
+// 新增：Perfect连击、里程碑、边缘光效、猫咪弹跳
+let perfectStreak = 0;
+let comboMilestone = 0; // 上次达到的里程碑
+let edgeGlow = 0;      // 屏幕边缘光效强度
+let catBounce = 0;     // 猫咪弹跳幅度
 
 // ========== 音频 ==========
 let audioCtx = null, bgMusic = null;
@@ -214,7 +219,28 @@ function render(){
   if(screenShake>0.5) ctx.translate((Math.random()-0.5)*screenShake, (Math.random()-0.5)*screenShake);
   ctx.clearRect(-20,-20,W+40,H+40);
   drawCatFrame();
+  // 猫咪弹跳：combo越高跳越欢
+  if(catBounce > 0.01 && gameState==='playing'){
+    ctx.save();
+    const bounceY = Math.sin(songTime*8) * catBounce * 15;
+    ctx.translate(0, -bounceY);
+    drawCatFrame();
+    ctx.restore();
+  }
   if(missFlash>0){ ctx.fillStyle='rgba(239,83,80,'+(missFlash*0.2)+')'; ctx.fillRect(0,0,W,H); }
+  // 屏幕边缘光效：combo时发光
+  if(edgeGlow > 0.01 && gameState==='playing'){
+    const eg = ctx.createLinearGradient(0,0,0,H);
+    eg.addColorStop(0,'rgba(255,159,67,'+(edgeGlow*0.3)+')');
+    eg.addColorStop(0.5,'rgba(255,159,67,0)');
+    eg.addColorStop(1,'rgba(255,159,67,'+(edgeGlow*0.3)+')');
+    ctx.fillStyle=eg; ctx.fillRect(0,0,W,40); ctx.fillRect(0,H-40,W,40);
+    const eg2 = ctx.createLinearGradient(0,0,W,0);
+    eg2.addColorStop(0,'rgba(255,159,67,'+(edgeGlow*0.3)+')');
+    eg2.addColorStop(0.5,'rgba(255,159,67,0)');
+    eg2.addColorStop(1,'rgba(255,159,67,'+(edgeGlow*0.3)+')');
+    ctx.fillStyle=eg2; ctx.fillRect(0,0,40,H); ctx.fillRect(W-40,0,40,H);
+  }
   if(gameState!=='playing' && gameState!=='result') { ctx.restore(); return; }
 
   const tw = CONFIG.lanes*CONFIG.laneWidth + (CONFIG.lanes-1)*CONFIG.laneGap;
@@ -368,16 +394,18 @@ function update(dt){
       continue;
     }
     if(songTime-note.time > CONFIG.hitWindow.miss/1000){
-      note.missed=true; stats.miss++; combo=0; fullCombo=false;
+      note.missed=true; stats.miss++; combo=0; fullCombo=false; perfectStreak=0;
       playMiss(); addHitEffect(note.lane,'MISS','#ef5350',24);
       screenShake=10; missFlash=1; vibrate(80);
-      catMode='idle'; catGroupIndex=0;
+      catMode='idle'; catGroupIndex=0; catBounce=0;
     }
   }
   particles = particles.filter(p=>{ p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=180*dt;p.life-=dt;p.alpha=Math.max(0,p.life/p.maxLife); return p.life>0; });
   hitEffects = hitEffects.filter(e=>{ e.y-=40*dt; e.life-=dt; e.alpha=Math.max(0,e.life/e.maxLife); return e.life>0; });
   for(let i=0;i<4;i++) laneFlash[i]=Math.max(0,laneFlash[i]-dt*3.5);
   screenShake*=0.85; missFlash=Math.max(0,missFlash-dt*3); comboPulse*=0.9;
+  edgeGlow = Math.max(0, edgeGlow - dt*1.5);
+  catBounce = Math.max(0, catBounce - dt*2);
   if(songTime > CONFIG.songDuration) endGame();
 }
 
@@ -407,13 +435,34 @@ function hitLane(lane){
     else if(dm<CONFIG.hitWindow.good){q='good';p=100;c='#42a5f5';}
     else {q='miss';p=0;c='#ef5350';}
     if(q!=='miss'){
-      score+=p*(1+combo*0.02); combo++; maxCombo=Math.max(maxCombo,combo); comboPulse=1;
+      // Perfect连击倍率
+      let multiplier = 1 + combo*0.02;
+      if(q==='perfect'){
+        perfectStreak++;
+        if(perfectStreak>=5) multiplier *= (1 + perfectStreak*0.05); // 连续5个Perfect起加成
+      } else { perfectStreak = 0; }
+      score += Math.floor(p * multiplier);
+      combo++; maxCombo=Math.max(maxCombo,combo); comboPulse=1;
       stats[q]++; if(!fullCombo && combo>0) fullCombo=true;
+      // Combo里程碑特效
+      if(combo===50 || combo===100 || combo===200 || combo===300 || combo===500){
+        comboMilestone = combo;
+        edgeGlow = 1;
+        // 大粒子爆发
+        for(let i=0;i<60;i++){
+          const a=Math.random()*Math.PI*2, sp=100+Math.random()*300;
+          particles.push({x:W/2,y:H/2,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,size:3+Math.random()*8,color:combo>=100?'#ffd700':'#ff9f43',life:0.6+Math.random()*0.4,maxLife:1,alpha:1});
+        }
+        addHitEffect(-1, combo+' COMBO!', combo>=100?'#ffd700':'#ff9f43', 40);
+        vibrate([50,30,50,30,50]);
+        screenShake = 6;
+        catBounce = 1;
+      }
       const dm2=['right','down','left','up']; catMode=dm2[lane]; catGroupIndex=0;
       spawnParticles(getLaneX(lane),CONFIG.hitLineY,c,q==='perfect'?30:q==='great'?18:10);
       addHitEffect(lane,q.toUpperCase(),c,q==='perfect'?30:q==='great'?24:20);
       playHit(q); vibrate(q==='perfect'?30:15);
-      if(q==='perfect') screenShake=3;
+      if(q==='perfect') { screenShake=3; catBounce = Math.min(catBounce+0.3, 1); }
     } else {
       catMode='idle'; catGroupIndex=0; vibrate(40); screenShake=5; missFlash=0.6;
     }
@@ -488,7 +537,8 @@ function spawnParticles(x,y,color,count){
   }
 }
 function addHitEffect(lane, text, color, size){
-  hitEffects.push({x:getLaneX(lane), y:CONFIG.hitLineY-40, text, color, size:size||24, life:0.7, maxLife:0.7, alpha:1});
+  const x = lane>=0 ? getLaneX(lane) : W/2;
+  hitEffects.push({x, y:CONFIG.hitLineY-40, text, color, size:size||24, life:0.7, maxLife:0.7, alpha:1});
 }
 
 // ========== 控制 ==========
@@ -499,6 +549,7 @@ function startGame(){
   gameState='playing'; score=0; combo=0; maxCombo=0;
   stats={perfect:0,great:0,good:0,miss:0}; notes=[]; particles=[]; hitEffects=[];
   laneFlash=[0,0,0,0]; comboPulse=0; screenShake=0; missFlash=0; fullCombo=false;
+  perfectStreak=0; comboMilestone=0; edgeGlow=0; catBounce=0;
   catFrameIndex=0; catFrameTimer=0; catMode='loop'; catGroupIndex=0;
   nextNoteTime=2; heldLanes={};
   generateNotes(); startMusic();

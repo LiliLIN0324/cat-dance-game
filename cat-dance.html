@@ -43,6 +43,7 @@ body { background:#000; font-family:'Segoe UI','Microsoft YaHei',sans-serif; ove
   <div class="instructions">
     <kbd>←</kbd> <kbd>↓</kbd> <kbd>↑</kbd> <kbd>→</kbd> 方向键跟随节奏<br>
     手机：点击屏幕左/中左/中右/右四区域<br>
+    长条音符：按住不放直到结束<br>
     猫咪踏步时按下对应方向键，越准分越高<br>
     <kbd>Space</kbd> 开始 / 重新挑战
   </div>
@@ -191,10 +192,12 @@ function stopMusic() {
 // ========== 音符生成（动态spawn，跟随音乐时间）==========
 let nextNoteTime = 0;
 const NOTE_INTERVAL = 0.5; // 每0.5秒spawn一个音符
+const HOLD_CHANCE = 0.3; // 30%概率生成长条音符
 function generateNotes() {
   notes = [];
   nextNoteTime = 2; // 2秒后开始spawn
 }
+let heldLanes = {}; // 记录正在按住的长条: {lane: note}
 
 // ========== 工具 ==========
 function getLaneX(lane) {
@@ -266,19 +269,45 @@ function render() {
     if (note.y < -60 || note.y > H+60) continue;
     const x = getLaneX(note.lane), y = note.y;
     const color = LANE_COLORS[note.lane];
-    const trailGrad = ctx.createLinearGradient(0, y-50, 0, y);
-    trailGrad.addColorStop(0, `rgba(${hexToRgb(color)}, 0)`);
-    trailGrad.addColorStop(1, `rgba(${hexToRgb(color)}, 0.25)`);
-    ctx.fillStyle = trailGrad;
-    ctx.fillRect(x-28, y-50, 56, 50);
-    drawArrowShape(ctx, x, y, 22, color, LANE_GLOW[note.lane], note.lane);
-    ctx.save();
-    ctx.globalAlpha = 0.3;
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.ellipse(x-5, y-8, 8, 4, 0, 0, Math.PI*2);
-    ctx.fill();
-    ctx.restore();
+    if (note.isHold && !note.holding) {
+      // 长条音符：画箭头+长条尾巴
+      const tailLen = note.holdDuration * CONFIG.noteSpeed;
+      const tailGrad = ctx.createLinearGradient(0, y, 0, y + tailLen);
+      tailGrad.addColorStop(0, `rgba(${hexToRgb(color)}, 0.6)`);
+      tailGrad.addColorStop(1, `rgba(${hexToRgb(color)}, 0.15)`);
+      ctx.fillStyle = tailGrad;
+      ctx.fillRect(x-20, y, 40, tailLen);
+      ctx.strokeStyle = `rgba(${hexToRgb(color)}, 0.3)`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x-20, y, 40, tailLen);
+      drawArrowShape(ctx, x, y, 22, color, LANE_GLOW[note.lane], note.lane);
+    } else if (note.isHold && note.holding) {
+      // 按住中的长条：画亮色长条
+      const tailLen = note.holdDuration * CONFIG.noteSpeed;
+      const tailGrad = ctx.createLinearGradient(0, y, 0, y + tailLen);
+      tailGrad.addColorStop(0, `rgba(${hexToRgb(color)}, 0.9)`);
+      tailGrad.addColorStop(1, `rgba(${hexToRgb(color)}, 0.4)`);
+      ctx.fillStyle = tailGrad;
+      ctx.fillRect(x-22, y, 44, tailLen);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x-22, y, 44, tailLen);
+    } else {
+      // 普通音符
+      const trailGrad = ctx.createLinearGradient(0, y-50, 0, y);
+      trailGrad.addColorStop(0, `rgba(${hexToRgb(color)}, 0)`);
+      trailGrad.addColorStop(1, `rgba(${hexToRgb(color)}, 0.25)`);
+      ctx.fillStyle = trailGrad;
+      ctx.fillRect(x-28, y-50, 56, 50);
+      drawArrowShape(ctx, x, y, 22, color, LANE_GLOW[note.lane], note.lane);
+      ctx.save();
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.ellipse(x-5, y-8, 8, 4, 0, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   // 判定线
@@ -441,10 +470,13 @@ function update(dt) {
   const fallTime = (CONFIG.hitLineY - CONFIG.fallStartY) / CONFIG.noteSpeed;
   while (songTime + fallTime >= nextNoteTime && nextNoteTime < CONFIG.songDuration) {
     const lane = Math.floor(Math.random()*4);
+    const isHold = Math.random() < HOLD_CHANCE;
+    const holdDur = isHold ? 0.5 + Math.random() * 1.0 : 0; // 长条0.5-1.5秒
     notes.push({
       lane, time: nextNoteTime,
       spawnTime: nextNoteTime - fallTime,
-      hit:false, missed:false, y:CONFIG.fallStartY,
+      hit:false, missed:false, holding:false, holdEnd: nextNoteTime + holdDur,
+      isHold, holdDuration: holdDur, y:CONFIG.fallStartY,
     });
     nextNoteTime += NOTE_INTERVAL;
   }
@@ -452,6 +484,18 @@ function update(dt) {
   for (const note of notes) {
     if (note.hit || note.missed) continue;
     note.y = CONFIG.fallStartY + (songTime - note.spawnTime) * CONFIG.noteSpeed;
+    // 长条按住后时间到了，自动完成
+    if (note.holding && songTime >= note.holdEnd) {
+      note.hit = true;
+      delete heldLanes[note.lane];
+      const bonus = Math.floor(150 * (1 + combo*0.02));
+      score += bonus;
+      combo++; maxCombo = Math.max(maxCombo, combo); comboPulse = 1;
+      stats.perfect++;
+      spawnParticles(getLaneX(note.lane), CONFIG.hitLineY, '#00e676', 30);
+      addHitEffect(note.lane, 'HOLD!', '#00e676');
+      continue;
+    }
     if (songTime - note.time > CONFIG.hitWindow.miss/1000) {
       note.missed = true; stats.miss++; combo = 0;
       playMiss(); addHitEffect(note.lane, 'MISS', '#ef5350');
@@ -477,6 +521,8 @@ function update(dt) {
 function hitLane(lane) {
   if (gameState !== 'playing') return;
   laneFlash[lane] = 1;
+  // 如果正在按住这个轨道的长条，不重复处理
+  if (heldLanes[lane]) return;
   let bestNote = null, bestDiff = Infinity;
   for (const note of notes) {
     if (note.hit || note.missed || note.lane !== lane) continue;
@@ -484,6 +530,16 @@ function hitLane(lane) {
     if (diff < bestDiff && diff < CONFIG.hitWindow.miss/1000) { bestDiff = diff; bestNote = note; }
   }
   if (bestNote) {
+    if (bestNote.isHold) {
+      // 长条音符：开始按住，等松手判定
+      bestNote.holding = true;
+      heldLanes[lane] = bestNote;
+      const dirMoves = ['right', 'down', 'left', 'up'];
+      catMode = dirMoves[lane];
+      catGroupIndex = 0;
+      laneFlash[lane] = 1;
+      return;
+    }
     bestNote.hit = true;
     const diffMs = bestDiff*1000;
     let quality, points, color;
@@ -510,6 +566,28 @@ function hitLane(lane) {
   }
 }
 
+// 松手判定长条
+function releaseLane(lane) {
+  const note = heldLanes[lane];
+  if (!note) return;
+  delete heldLanes[lane];
+  if (songTime >= note.holdEnd - CONFIG.hitWindow.good/1000) {
+    // 完美完成长条
+    note.hit = true;
+    const bonus = Math.floor(150 * (1 + combo*0.02));
+    score += bonus;
+    combo++; maxCombo = Math.max(maxCombo, combo); comboPulse = 1;
+    stats.perfect++;
+    spawnParticles(getLaneX(lane), CONFIG.hitLineY, '#00e676', 30);
+    addHitEffect(lane, 'HOLD!', '#00e676');
+  } else {
+    // 松手太早
+    note.missed = true; combo = 0;
+    addHitEffect(lane, 'MISS', '#ef5350');
+    catMode = 'idle'; catGroupIndex = 0;
+  }
+}
+
 document.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'Space') {
@@ -523,6 +601,13 @@ document.addEventListener('keydown', (e) => {
   hitLane(lane);
 });
 
+document.addEventListener('keyup', (e) => {
+  if (gameState !== 'playing') return;
+  const lane = LANE_KEYS.indexOf(e.key);
+  if (lane === -1) return;
+  releaseLane(lane);
+});
+
 // 触屏支持：屏幕分成4个区域，支持多指同时按
 document.addEventListener('touchstart', (e) => {
   if (gameState !== 'playing') return;
@@ -532,6 +617,28 @@ document.addEventListener('touchstart', (e) => {
     const lane = Math.floor(touch.clientX / (window.innerWidth / 4));
     const clampedLane = Math.max(0, Math.min(3, lane));
     hitLane(clampedLane);
+  }
+}, { passive: false });
+
+document.addEventListener('touchend', (e) => {
+  if (gameState !== 'playing') return;
+  e.preventDefault();
+  // 检查每个松开的触摸点
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const touch = e.changedTouches[i];
+    const lane = Math.floor(touch.clientX / (window.innerWidth / 4));
+    const clampedLane = Math.max(0, Math.min(3, lane));
+    releaseLane(clampedLane);
+  }
+}, { passive: false });
+
+document.addEventListener('touchcancel', (e) => {
+  if (gameState !== 'playing') return;
+  for (let i = 0; i < e.changedTouches.length; i++) {
+    const touch = e.changedTouches[i];
+    const lane = Math.floor(touch.clientX / (window.innerWidth / 4));
+    const clampedLane = Math.max(0, Math.min(3, lane));
+    releaseLane(clampedLane);
   }
 }, { passive: false });
 
@@ -570,6 +677,7 @@ function startGame() {
   laneFlash = [0,0,0,0]; comboPulse = 0;
   catFrameIndex = 0; catFrameTimer = 0; catMode = 'loop'; catGroupIndex = 0;
   nextNoteTime = 2;
+  heldLanes = {};
   generateNotes();
   startMusic();
   document.getElementById('startScreen').classList.add('hidden');

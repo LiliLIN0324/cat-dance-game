@@ -172,8 +172,39 @@ function initAudio() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === 'suspended') audioCtx.resume();
 }
-function playHit(quality) {}
-function playMiss() {}
+// 短促音效（不与bgMusic叠轨，因为极短）
+function playHit(quality) {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const freqs = { perfect:988, great:740, good:523 };
+  const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freqs[quality]||440, now);
+  osc.frequency.exponentialRampToValueAtTime((freqs[quality]||440)*1.5, now+0.04);
+  gain.gain.setValueAtTime(0.08, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now+0.08);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(now); osc.stop(now+0.08);
+}
+function playMiss() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(150, now);
+  osc.frequency.exponentialRampToValueAtTime(50, now+0.15);
+  gain.gain.setValueAtTime(0.06, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now+0.15);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(now); osc.stop(now+0.15);
+}
+// 震动反馈
+function vibrate(pattern) {
+  if (navigator.vibrate) navigator.vibrate(pattern);
+}
+// 屏幕震动
+let screenShake = 0;
+let missFlash = 0;
 function startMusic() {
   if (bgMusic) { bgMusic.pause(); bgMusic = null; }
   bgMusic = new Audio('cat-dance-music-full.webm');
@@ -232,10 +263,21 @@ function drawArrowShape(ctx, x, y, size, color, glow, lane) {
 
 // ========== 渲染 ==========
 function render() {
-  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  // 屏幕震动
+  if (screenShake > 0.5) {
+    ctx.translate((Math.random()-0.5)*screenShake, (Math.random()-0.5)*screenShake);
+  }
+  ctx.clearRect(-20, -20, W+40, H+40);
 
   // 猫咪占满画面
   drawCatFrame();
+
+  // Miss红色闪屏
+  if (missFlash > 0) {
+    ctx.fillStyle = `rgba(239,83,80,${missFlash*0.25})`;
+    ctx.fillRect(0, 0, W, H);
+  }
 
   if (gameState !== 'playing' && gameState !== 'result') return;
 
@@ -431,6 +473,7 @@ function render() {
   pgrad.addColorStop(1, '#ffa502');
   ctx.fillStyle = pgrad;
   ctx.fillRect(0, 0, W*progress, 3);
+  ctx.restore();
 }
 
 // ========== 游戏循环 ==========
@@ -498,7 +541,11 @@ function update(dt) {
     }
     if (songTime - note.time > CONFIG.hitWindow.miss/1000) {
       note.missed = true; stats.miss++; combo = 0;
-      playMiss(); addHitEffect(note.lane, 'MISS', '#ef5350');
+      playMiss();
+      addHitEffect(note.lane, 'MISS', '#ef5350');
+      screenShake = 8;
+      missFlash = 1;
+      vibrate(60);
       // 没按到，猫咪回idle静止
       catMode = 'idle'; catGroupIndex = 0;
     }
@@ -513,6 +560,8 @@ function update(dt) {
     return e.life > 0;
   });
   for (let i = 0; i < 4; i++) laneFlash[i] = Math.max(0, laneFlash[i]-dt*3.5);
+  screenShake *= 0.85;
+  missFlash = Math.max(0, missFlash - dt*3);
   comboPulse *= 0.9;
   if (songTime > CONFIG.songDuration) endGame();
 }
@@ -527,7 +576,9 @@ function hitLane(lane) {
   for (const note of notes) {
     if (note.hit || note.missed || note.lane !== lane) continue;
     const diff = Math.abs(songTime - note.time);
-    if (diff < bestDiff && diff < CONFIG.hitWindow.miss/1000) { bestDiff = diff; bestNote = note; }
+    // 长条音符用更宽的判定窗口（350ms），普通音符用220ms
+    const window = note.isHold ? 0.35 : CONFIG.hitWindow.miss/1000;
+    if (diff < bestDiff && diff < window) { bestDiff = diff; bestNote = note; }
   }
   if (bestNote) {
     if (bestNote.isHold) {
@@ -538,6 +589,8 @@ function hitLane(lane) {
       catMode = dirMoves[lane];
       catGroupIndex = 0;
       laneFlash[lane] = 1;
+      vibrate(20);
+      playHit('perfect');
       return;
     }
     bestNote.hit = true;
@@ -558,11 +611,17 @@ function hitLane(lane) {
       spawnParticles(getLaneX(lane), CONFIG.hitLineY, color, quality==='perfect'?25:quality==='great'?15:8);
       addHitEffect(lane, quality.toUpperCase(), color);
       playHit(quality);
+      vibrate(quality==='perfect'?30:15);
+      if (quality === 'perfect') screenShake = 3;
     } else {
       catMode = 'idle'; catGroupIndex = 0;
+      vibrate(40);
+      screenShake = 5;
+      missFlash = 0.6;
     }
   } else {
     catMode = 'idle'; catGroupIndex = 0;
+    vibrate(40);
   }
 }
 
@@ -571,7 +630,8 @@ function releaseLane(lane) {
   const note = heldLanes[lane];
   if (!note) return;
   delete heldLanes[lane];
-  if (songTime >= note.holdEnd - CONFIG.hitWindow.good/1000) {
+  // 松手时检查：是否按够了时间（允许200ms误差）
+  if (songTime >= note.holdEnd - 0.2) {
     // 完美完成长条
     note.hit = true;
     const bonus = Math.floor(150 * (1 + combo*0.02));
@@ -580,10 +640,16 @@ function releaseLane(lane) {
     stats.perfect++;
     spawnParticles(getLaneX(lane), CONFIG.hitLineY, '#00e676', 30);
     addHitEffect(lane, 'HOLD!', '#00e676');
+    vibrate([20, 30, 20]);
+    playHit('perfect');
+    screenShake = 4;
   } else {
     // 松手太早
     note.missed = true; combo = 0;
     addHitEffect(lane, 'MISS', '#ef5350');
+    vibrate(80);
+    screenShake = 6;
+    missFlash = 0.8;
     catMode = 'idle'; catGroupIndex = 0;
   }
 }
@@ -678,6 +744,8 @@ function startGame() {
   catFrameIndex = 0; catFrameTimer = 0; catMode = 'loop'; catGroupIndex = 0;
   nextNoteTime = 2;
   heldLanes = {};
+  screenShake = 0;
+  missFlash = 0;
   generateNotes();
   startMusic();
   document.getElementById('startScreen').classList.add('hidden');

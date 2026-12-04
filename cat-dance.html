@@ -1,9 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>鍜潵鑸炰竴涓?- 鐚挭鑺傚娓告垙</title>
+<title>咪来舞一下 - 猫咪节奏游戏</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
 body { background:#000; font-family:'Segoe UI','Microsoft YaHei',sans-serif; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; -webkit-touch-callout:none; }
@@ -37,34 +37,34 @@ body { background:#000; font-family:'Segoe UI','Microsoft YaHei',sans-serif; ove
 <canvas id="gameCanvas"></canvas>
 
 <div id="startScreen" class="screen">
-  <h1>鍜潵鑸炰竴涓?/h1>
-  <div class="subtitle">姗樼尗鐨勭偒鑸炶垶鍙?/div>
-  <button class="start-btn" id="startBtn">寮€濮嬭烦鑸?/button>
+  <h1>咪来舞一下</h1>
+  <div class="subtitle">橘猫的炫舞舞台</div>
+  <button class="start-btn" id="startBtn">开始跳舞</button>
   <div class="instructions">
-    <kbd>鈫?/kbd> <kbd>鈫?/kbd> <kbd>鈫?/kbd> <kbd>鈫?/kbd> 鏂瑰悜閿窡闅忚妭濂?br>
-    鎵嬫満锛氱偣鍑诲睆骞曞乏/涓乏/涓彸/鍙冲洓鍖哄煙<br>
-    鐚挭韪忔鏃舵寜涓嬪搴旀柟鍚戦敭锛岃秺鍑嗗垎瓒婇珮<br>
-    <kbd>Space</kbd> 寮€濮?/ 閲嶆柊鎸戞垬
+    <kbd>←</kbd> <kbd>↓</kbd> <kbd>↑</kbd> <kbd>→</kbd> 方向键跟随节奏<br>
+    手机：点击屏幕左/中左/中右/右四区域<br>
+    猫咪踏步时按下对应方向键，越准分越高<br>
+    <kbd>Space</kbd> 开始 / 重新挑战
   </div>
 </div>
 
 <div id="resultScreen" class="screen hidden">
-  <h2>鑸炶箞缁撴潫锛?/h2>
+  <h2>舞蹈结束！</h2>
   <div class="grade" id="gradeText">S</div>
-  <div class="grade-label" id="gradeLabel">瀹岀編</div>
+  <div class="grade-label" id="gradeLabel">完美</div>
   <div class="result-stats">
     <div class="stat-box"><div class="label">Perfect</div><div class="value perfect" id="rPerfect">0</div></div>
     <div class="stat-box"><div class="label">Great</div><div class="value great" id="rGreat">0</div></div>
     <div class="stat-box"><div class="label">Good</div><div class="value good" id="rGood">0</div></div>
     <div class="stat-box"><div class="label">Miss</div><div class="value miss" id="rMiss">0</div></div>
-    <div class="stat-box"><div class="label">鏈€楂樿繛鍑?/div><div class="value combo" id="rCombo">0</div></div>
-    <div class="stat-box"><div class="label">鍑嗙‘鐜?/div><div class="value acc" id="rAcc">0%</div></div>
+    <div class="stat-box"><div class="label">最高连击</div><div class="value combo" id="rCombo">0</div></div>
+    <div class="stat-box"><div class="label">准确率</div><div class="value acc" id="rAcc">0%</div></div>
   </div>
-  <button class="start-btn" id="retryBtn">鍐嶆潵涓€娆?/button>
+  <button class="start-btn" id="retryBtn">再来一次</button>
 </div>
 
 <script>
-// ========== 閰嶇疆 ==========
+// ========== 配置 ==========
 const CONFIG = {
   lanes:4, laneWidth:80, laneGap:6,
   noteSpeed:380, hitLineY:0,
@@ -75,7 +75,8 @@ const LANE_KEYS = ['ArrowLeft','ArrowDown','ArrowUp','ArrowRight'];
 const LANE_COLORS = ['#ff4757','#2ed573','#1e90ff','#ffa502'];
 const LANE_GLOW = ['rgba(255,71,87,0.6)','rgba(46,213,115,0.6)','rgba(30,144,255,0.6)','rgba(255,165,2,0.6)'];
 
-// 绮剧伒鍥?const SPRITE_SHEET = 'cat-dance-spritesheet.png';
+// 精灵图
+const SPRITE_SHEET = 'cat-dance-spritesheet.png';
 const SHEET_COLS = 10, SHEET_ROWS = 8, TOTAL_FRAMES = 71;
 
 // ========== Canvas ==========
@@ -91,11 +92,12 @@ function resize() {
 resize();
 window.addEventListener('resize', resize);
 
-// ========== 鐚挭搴忓垪甯?==========
+// ========== 猫咪序列帧 ==========
 let catImg = null;
 let catFrameIndex = 0;
 let catFrameTimer = 0;
-const catFrameDuration = 0.1; // 姣忓抚0.1绉?
+const catFrameDuration = 0.1; // 每帧0.1秒
+
 function loadCat() {
   catImg = new Image();
   catImg.onload = function() { catReady = true; };
@@ -103,15 +105,16 @@ function loadCat() {
 }
 let catReady = false;
 
-// 甯х粍瀹氫箟锛堝熀浜?1甯у垎鏋愶級
+// 帧组定义（基于71帧分析）
 const FRAME_GROUPS = {
-  idle:  [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], // 鐐瑰ご寰幆
+  idle:  [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15], // 点头循环
   left:  [16,17,18,19, 37,38,39,40,41,42,43, 57,58],
   right: [20,21,22, 25, 50, 60,61],
   up:    [23,24, 29,30, 53,54,55, 59, 62,63],
-  down:  [37,38,39,40,41,42,43], // 涓嬫矇甯?宸﹀€惧ぇ缁?};
+  down:  [37,38,39,40,41,42,43], // 下沉帧=左倾大组
+};
 let catMode = 'loop'; // 'loop' or direction key
-let catGroupIndex = 0; // 褰撳墠甯х粍鍐呯殑绱㈠紩
+let catGroupIndex = 0; // 当前帧组内的索引
 let catGroupTimer = 0;
 
 function drawCatFrame() {
@@ -132,7 +135,8 @@ function drawCatFrame() {
   const cellW = catImg.width / SHEET_COLS;
   const cellH = catImg.height / SHEET_ROWS;
 
-  // 鐚挭鍗犳弧鏁翠釜鐢婚潰锛屼繚鎸佹瘮渚嬪～鍏?  const imgAspect = cellW / cellH;
+  // 猫咪占满整个画面，保持比例填充
+  const imgAspect = cellW / cellH;
   const screenAspect = W / H;
   let drawW, drawH, drawX, drawY;
   if (imgAspect > screenAspect) {
@@ -153,16 +157,17 @@ function drawCatFrame() {
   );
 }
 
-// ========== 娓告垙鐘舵€?==========
+// ========== 游戏状态 ==========
 let gameState = 'menu';
 let notes = [], particles = [], hitEffects = [], laneFlash = [0,0,0,0];
 let score = 0, combo = 0, maxCombo = 0;
 let stats = { perfect:0, great:0, good:0, miss:0 };
 let songTime = 0, comboPulse = 0;
 
-// ========== 闊抽 ==========
+// ========== 音频 ==========
 let audioCtx = null;
-let bgMusic = null; // 鍘熼煶涔?function initAudio() {
+let bgMusic = null; // 原音乐
+function initAudio() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === 'suspended') audioCtx.resume();
 }
@@ -178,7 +183,7 @@ function stopMusic() {
   if (bgMusic) { bgMusic.pause(); bgMusic = null; }
 }
 
-// ========== 闊崇鐢熸垚 ==========
+// ========== 音符生成 ==========
 function generateNotes() {
   notes = [];
   const beatDur = 60 / CONFIG.bpm;
@@ -208,7 +213,7 @@ function generateNotes() {
   }
 }
 
-// ========== 宸ュ叿 ==========
+// ========== 工具 ==========
 function getLaneX(lane) {
   const totalW = CONFIG.lanes*CONFIG.laneWidth + (CONFIG.lanes-1)*CONFIG.laneGap;
   const startX = (W - totalW)/2;
@@ -239,16 +244,17 @@ function drawArrowShape(ctx, x, y, size, color, glow, lane) {
   ctx.restore();
 }
 
-// ========== 娓叉煋 ==========
+// ========== 渲染 ==========
 function render() {
   ctx.clearRect(0, 0, W, H);
 
-  // 鐚挭鍗犳弧鐢婚潰
+  // 猫咪占满画面
   drawCatFrame();
 
   if (gameState !== 'playing' && gameState !== 'result') return;
 
-  // 杞ㄩ亾锛堝崐閫忔槑鍙犲姞鍦ㄧ尗鍜笂锛?  const totalW = CONFIG.lanes*CONFIG.laneWidth + (CONFIG.lanes-1)*CONFIG.laneGap;
+  // 轨道（半透明叠加在猫咪上）
+  const totalW = CONFIG.lanes*CONFIG.laneWidth + (CONFIG.lanes-1)*CONFIG.laneGap;
   const startX = (W - totalW)/2;
 
   for (let i = 0; i < CONFIG.lanes; i++) {
@@ -271,7 +277,7 @@ function render() {
     }
   }
 
-  // 闊崇
+  // 音符
   for (const note of notes) {
     if (note.hit || note.missed) continue;
     if (note.y < -60 || note.y > H+60) continue;
@@ -292,7 +298,8 @@ function render() {
     ctx.restore();
   }
 
-  // 鍒ゅ畾绾?  const y = CONFIG.hitLineY;
+  // 判定线
+  const y = CONFIG.hitLineY;
   const lineGrad = ctx.createLinearGradient(startX, 0, startX+totalW, 0);
   lineGrad.addColorStop(0, 'rgba(255,255,255,0.1)');
   lineGrad.addColorStop(0.5, 'rgba(255,255,255,0.4)');
@@ -328,7 +335,7 @@ function render() {
     ctx.restore();
   }
 
-  // 绮掑瓙
+  // 粒子
   for (const p of particles) {
     ctx.save();
     ctx.globalAlpha = p.alpha;
@@ -340,7 +347,7 @@ function render() {
     ctx.restore();
   }
 
-  // 鍑讳腑鏂囧瓧
+  // 击中文字
   for (const e of hitEffects) {
     ctx.save();
     ctx.globalAlpha = e.alpha;
@@ -414,13 +421,14 @@ function render() {
   ctx.fillRect(0, 0, W*progress, 3);
 }
 
-// ========== 娓告垙寰幆 ==========
+// ========== 游戏循环 ==========
 let lastFrameTime = 0;
 function gameLoop(ts) {
   const dt = Math.min((ts - lastFrameTime) / 1000, 0.05);
   lastFrameTime = ts;
 
-  // 鐚挭甯ф帹杩?  catFrameTimer += dt;
+  // 猫咪帧推进
+  catFrameTimer += dt;
   while (catFrameTimer >= catFrameDuration) {
     catFrameTimer -= catFrameDuration;
     if (catMode === 'loop') {
@@ -429,7 +437,7 @@ function gameLoop(ts) {
       const group = FRAME_GROUPS[catMode];
       if (group && group.length > 0) {
         catGroupIndex++;
-        // 甯х粍鎾畬鍥炲埌loop
+        // 帧组播完回到loop
         if (catGroupIndex >= group.length) {
           catMode = 'loop';
           catGroupIndex = 0;
@@ -451,7 +459,7 @@ function update(dt) {
     if (songTime - note.time > CONFIG.hitWindow.miss/1000) {
       note.missed = true; stats.miss++; combo = 0;
       playMiss(); addHitEffect(note.lane, 'MISS', '#ef5350');
-      // 娌℃寜鍒帮紝鐚挭鍥瀒dle闈欐
+      // 没按到，猫咪回idle静止
       catMode = 'idle'; catGroupIndex = 0;
     }
   }
@@ -469,7 +477,7 @@ function update(dt) {
   if (songTime > CONFIG.songDuration) endGame();
 }
 
-// ========== 杈撳叆 ==========
+// ========== 输入 ==========
 function hitLane(lane) {
   if (gameState !== 'playing') return;
   laneFlash[lane] = 1;
@@ -519,7 +527,8 @@ document.addEventListener('keydown', (e) => {
   hitLane(lane);
 });
 
-// 瑙﹀睆鏀寔锛氬睆骞曞垎鎴?涓尯鍩?document.addEventListener('touchstart', (e) => {
+// 触屏支持：屏幕分成4个区域
+document.addEventListener('touchstart', (e) => {
   if (gameState !== 'playing') return;
   if (e.touches.length > 1) { e.preventDefault(); return; }
   e.preventDefault();
@@ -530,7 +539,7 @@ document.addEventListener('keydown', (e) => {
   hitLane(clampedLane);
 }, { passive: false });
 
-// 绂佹鍙屾寚缂╂斁
+// 禁止双指缩放
 document.addEventListener('gesturestart', (e) => { e.preventDefault(); });
 document.addEventListener('touchmove', (e) => { e.preventDefault(); }, { passive: false });
 
@@ -555,7 +564,7 @@ function addHitEffect(lane, text, color) {
     size:text==='PERFECT'?26:text==='GREAT'?22:18, life:0.6, maxLife:0.6, alpha:1 });
 }
 
-// ========== 鎺у埗 ==========
+// ========== 控制 ==========
 function startGame() {
   initAudio();
   gameState = 'playing';
@@ -574,11 +583,11 @@ function endGame() {
   const total = stats.perfect+stats.great+stats.good+stats.miss;
   const acc = total > 0 ? ((stats.perfect*100+stats.great*70+stats.good*40)/(total*100)*100).toFixed(1) : '0.0';
   let grade, label;
-  if (acc >= 95) { grade='S'; label='瀹岀編'; }
-  else if (acc >= 85) { grade='A'; label='浼樼'; }
-  else if (acc >= 70) { grade='B'; label='鑹ソ'; }
-  else if (acc >= 50) { grade='C'; label='鍙婃牸'; }
-  else { grade='D'; label='鍔犳补'; }
+  if (acc >= 95) { grade='S'; label='完美'; }
+  else if (acc >= 85) { grade='A'; label='优秀'; }
+  else if (acc >= 70) { grade='B'; label='良好'; }
+  else if (acc >= 50) { grade='C'; label='及格'; }
+  else { grade='D'; label='加油'; }
   document.getElementById('gradeText').textContent = grade;
   document.getElementById('gradeText').style.color =
     grade==='S'?'#ffd700':grade==='A'?'#00e676':grade==='B'?'#42a5f5':grade==='C'?'#ffa502':'#ef5350';
@@ -592,7 +601,7 @@ function endGame() {
   document.getElementById('resultScreen').classList.remove('hidden');
 }
 
-// ========== 鍚姩 ==========
+// ========== 启动 ==========
 loadCat();
 document.getElementById('startBtn').addEventListener('click', startGame);
 document.getElementById('retryBtn').addEventListener('click', startGame);
@@ -600,4 +609,3 @@ requestAnimationFrame(gameLoop);
 </script>
 </body>
 </html>
-

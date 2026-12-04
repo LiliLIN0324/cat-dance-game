@@ -177,40 +177,23 @@ function startMusic() {
   if (bgMusic) { bgMusic.pause(); bgMusic = null; }
   bgMusic = new Audio('cat-dance-music-full.webm');
   bgMusic.loop = true;
-  bgMusic.play().catch(()=>{});
+  bgMusic.play().then(() => {
+    // 确保audioCtx已resume
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }).catch(()=>{});
+  // 也直接resume
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
 }
 function stopMusic() {
   if (bgMusic) { bgMusic.pause(); bgMusic = null; }
 }
 
-// ========== 音符生成 ==========
+// ========== 音符生成（动态spawn，跟随音乐时间）==========
+let nextNoteTime = 0;
+const NOTE_INTERVAL = 0.5; // 每0.5秒spawn一个音符
 function generateNotes() {
   notes = [];
-  const beatDur = 60 / CONFIG.bpm;
-  const totalBeats = Math.floor(CONFIG.songDuration / beatDur);
-  let beat = 4;
-  while (beat < totalBeats - 4) {
-    const numNotes = Math.random() < 0.25 ? 2 : 1;
-    const lanes = [];
-    while (lanes.length < numNotes) {
-      const lane = Math.floor(Math.random()*4);
-      if (!lanes.includes(lane)) lanes.push(lane);
-    }
-    for (const lane of lanes) {
-      notes.push({
-        lane, time: beat*beatDur,
-        spawnTime: beat*beatDur - (CONFIG.hitLineY - CONFIG.fallStartY)/CONFIG.noteSpeed,
-        hit:false, missed:false, y:CONFIG.fallStartY,
-      });
-    }
-    const progress = beat/totalBeats;
-    let interval;
-    if (progress < 0.25) interval = 2;
-    else if (progress < 0.55) interval = 1;
-    else if (progress < 0.8) interval = 0.5;
-    else interval = 1;
-    beat += interval;
-  }
+  nextNoteTime = 2; // 2秒后开始spawn
 }
 
 // ========== 工具 ==========
@@ -453,6 +436,19 @@ function gameLoop(ts) {
 
 function update(dt) {
   songTime = bgMusic ? bgMusic.currentTime : 0;
+  
+  // 动态spawn音符，跟随音乐时间
+  const fallTime = (CONFIG.hitLineY - CONFIG.fallStartY) / CONFIG.noteSpeed;
+  while (songTime + fallTime >= nextNoteTime && nextNoteTime < CONFIG.songDuration) {
+    const lane = Math.floor(Math.random()*4);
+    notes.push({
+      lane, time: nextNoteTime,
+      spawnTime: nextNoteTime - fallTime,
+      hit:false, missed:false, y:CONFIG.fallStartY,
+    });
+    nextNoteTime += NOTE_INTERVAL;
+  }
+  
   for (const note of notes) {
     if (note.hit || note.missed) continue;
     note.y = CONFIG.fallStartY + (songTime - note.spawnTime) * CONFIG.noteSpeed;
@@ -573,6 +569,7 @@ function startGame() {
   notes = []; particles = []; hitEffects = [];
   laneFlash = [0,0,0,0]; comboPulse = 0;
   catFrameIndex = 0; catFrameTimer = 0; catMode = 'loop'; catGroupIndex = 0;
+  nextNoteTime = 2;
   generateNotes();
   startMusic();
   document.getElementById('startScreen').classList.add('hidden');

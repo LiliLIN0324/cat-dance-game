@@ -527,16 +527,16 @@ document.addEventListener('keydown', (e) => {
   hitLane(lane);
 });
 
-// 触屏支持：屏幕分成4个区域
+// 触屏支持：屏幕分成4个区域，支持多指同时按
 document.addEventListener('touchstart', (e) => {
   if (gameState !== 'playing') return;
-  if (e.touches.length > 1) { e.preventDefault(); return; }
   e.preventDefault();
-  const touch = e.touches[0];
-  const x = touch.clientX;
-  const lane = Math.floor(x / (window.innerWidth / 4));
-  const clampedLane = Math.max(0, Math.min(3, lane));
-  hitLane(clampedLane);
+  for (let i = 0; i < e.touches.length; i++) {
+    const touch = e.touches[i];
+    const lane = Math.floor(touch.clientX / (window.innerWidth / 4));
+    const clampedLane = Math.max(0, Math.min(3, lane));
+    hitLane(clampedLane);
+  }
 }, { passive: false });
 
 // 禁止双指缩放
